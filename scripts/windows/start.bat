@@ -9,25 +9,36 @@ REM
 REM Logs to ./data/logs/start-YYYYMMDD-HHMMSS.log
 REM ==============================================================
 
-set ROOT=%~dp0../..
+set ROOT=%~dp0..\..
 cd /d "%ROOT%"
+
+REM --- basic sanity ---
+if not exist "package.json" (
+  echo ERROR: package.json not found. Please run from the project root.
+  exit /b 2
+)
 
 if not exist "data/logs" mkdir "data/logs"
 
-for /f "tokens=1-4 delims=/ " %%a in ("%date%") do (
-  set d1=%%a
-  set d2=%%b
-  set d3=%%c
-)
-for /f "tokens=1-3 delims=:., " %%a in ("%time%") do (
-  set t1=%%a
-  set t2=%%b
-  set t3=%%c
-)
-
-set LOGFILE=data/logs/start-%d3%-%d2%-%d1%_%t1%-%t2%-%t3%.log
+REM --- locale-safe timestamp (avoids Turkish date formats breaking filenames) ---
+for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set TS=%%i
+set LOGFILE=data\logs\start-%TS%.log
 
 call :log "=== DayZ Web Panel Start ==="
+
+REM --- verify node_modules ---
+if not exist "node_modules" (
+  call :log "ERROR: node_modules not found. Run scripts\\windows\\install.bat first."
+  exit /b 20
+)
+
+REM --- verify DB client (Prisma) ---
+call :log "Ensuring Prisma client + DB schema (db:setup)..."
+npm run db:setup >>"%LOGFILE%" 2>&1
+if errorlevel 1 (
+  call :log "ERROR: db:setup failed. See log: %LOGFILE%"
+  exit /b 22
+)
 
 REM --- verify build ---
 if not exist "dist/server/node-build.mjs" (

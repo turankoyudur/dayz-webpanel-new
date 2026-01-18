@@ -15,20 +15,17 @@ REM ==============================================================
 set ROOT=%~dp0..\..
 cd /d "%ROOT%"
 
+REM --- basic sanity ---
+if not exist "package.json" (
+  echo ERROR: package.json not found. Please run from the project root.
+  exit /b 2
+)
+
 if not exist "data\logs" mkdir "data\logs"
 
-for /f "tokens=1-4 delims=/ " %%a in ("%date%") do (
-  set d1=%%a
-  set d2=%%b
-  set d3=%%c
-)
-for /f "tokens=1-3 delims=:., " %%a in ("%time%") do (
-  set t1=%%a
-  set t2=%%b
-  set t3=%%c
-)
-
-set LOGFILE=data\logs\install-%d3%-%d2%-%d1%_%t1%-%t2%-%t3%.log
+REM --- locale-safe timestamp (avoids Turkish date formats breaking filenames) ---
+for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set TS=%%i
+set LOGFILE=data\logs\install-%TS%.log
 
 call :log "=== DayZ Web Panel Installer started ==="
 call :log "Working dir: %CD%"
@@ -82,7 +79,7 @@ if errorlevel 1 (
 )
 
 REM --- init DB ---
-call :log "Initializing DB (prisma db push)..."
+call :log "Initializing DB (prisma generate + db push)..."
 npm run db:setup >>"%LOGFILE%" 2>&1
 if errorlevel 1 (
   call :log "ERROR: DB init failed. See log: %LOGFILE%"
