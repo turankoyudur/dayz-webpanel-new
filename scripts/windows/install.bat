@@ -1,0 +1,107 @@
+@echo off
+setlocal enabledelayedexpansion
+
+REM ==============================================================
+REM DayZ Web Panel - Installer for Windows 11
+REM - Installs NodeJS LTS (via winget) if missing
+REM - Installs npm deps
+REM - Creates .env from .env.example (if missing)
+REM - Initializes database (prisma db push)
+REM - Builds the project
+REM
+REM All output is logged to .\data\logs\install-YYYYMMDD-HHMMSS.log
+REM ==============================================================
+
+set ROOT=%~dp0..\..
+cd /d "%ROOT%"
+
+if not exist "data\logs" mkdir "data\logs"
+
+for /f "tokens=1-4 delims=/ " %%a in ("%date%") do (
+  set d1=%%a
+  set d2=%%b
+  set d3=%%c
+)
+for /f "tokens=1-3 delims=:., " %%a in ("%time%") do (
+  set t1=%%a
+  set t2=%%b
+  set t3=%%c
+)
+
+set LOGFILE=data\logs\install-%d3%-%d2%-%d1%_%t1%-%t2%-%t3%.log
+
+call :log "=== DayZ Web Panel Installer started ==="
+call :log "Working dir: %CD%"
+
+REM --- winget check ---
+where winget >nul 2>nul
+if errorlevel 1 (
+  call :log "ERROR: winget not found. Please install App Installer from Microsoft Store."
+  exit /b 10
+)
+
+REM --- node check ---
+where node >nul 2>nul
+if errorlevel 1 (
+  call :log "NodeJS not found. Installing NodeJS LTS via winget..."
+  winget install -e --id OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements >>"%LOGFILE%" 2>&1
+  if errorlevel 1 (
+    call :log "ERROR: NodeJS installation failed. See log: %LOGFILE%"
+    exit /b 11
+  )
+) else (
+  call :log "NodeJS found."
+)
+
+REM --- npm check ---
+where npm >nul 2>nul
+if errorlevel 1 (
+  call :log "ERROR: npm not found, Node install may be incomplete."
+  exit /b 12
+)
+
+REM --- .env bootstrap ---
+if not exist ".env" (
+  if exist ".env.example" (
+    copy /y ".env.example" ".env" >>"%LOGFILE%" 2>&1
+    call :log "Created .env from .env.example"
+  ) else (
+    call :log "ERROR: .env.example missing."
+    exit /b 13
+  )
+) else (
+  call :log ".env already exists."
+)
+
+REM --- install deps ---
+call :log "Installing npm dependencies..."
+npm install >>"%LOGFILE%" 2>&1
+if errorlevel 1 (
+  call :log "ERROR: npm install failed. See log: %LOGFILE%"
+  exit /b 14
+)
+
+REM --- init DB ---
+call :log "Initializing DB (prisma db push)..."
+npm run db:setup >>"%LOGFILE%" 2>&1
+if errorlevel 1 (
+  call :log "ERROR: DB init failed. See log: %LOGFILE%"
+  exit /b 15
+)
+
+REM --- build ---
+call :log "Building (client + server)..."
+npm run build >>"%LOGFILE%" 2>&1
+if errorlevel 1 (
+  call :log "ERROR: Build failed. See log: %LOGFILE%"
+  exit /b 16
+)
+
+call :log "SUCCESS: Install complete."
+call :log "Next: run scripts\windows\start.bat"
+exit /b 0
+
+:log
+echo [%date% %time%] %~1
+echo [%date% %time%] %~1>>"%LOGFILE%"
+exit /b 0
